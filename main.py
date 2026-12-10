@@ -1,11 +1,12 @@
 import argparse
 import os
-import json
+import sys
 
 from dotenv import load_dotenv
 from openai import OpenAI
 from prompts import system_prompt
 from call_functions import available_functions, call_function
+from config import MAX_ITERS
 
 
 def main() -> None:
@@ -29,11 +30,19 @@ def main() -> None:
     ]
     if args.verbose:
         print(f"User prompt: {args.user_prompt}\n")
+    for _ in range(MAX_ITERS):
+        try:
+            result = generate_content(client, messages, args.verbose)
+            if result:
+                print(result)
+                return
+        except Exception as e:
+            print(f"Error in generate_contet: {e}")
+    print("Maximum iterations reached.")
+    sys.exit(1)
 
-    generate_content(client, messages, args.verbose)    
 
-
-def generate_content(client: OpenAI, messages: list, verbose: bool) -> None:
+def generate_content(client: OpenAI, messages: list, verbose: bool) -> str | None:
     response = client.chat.completions.create(
         model="openrouter/free",
         messages=messages,
@@ -47,10 +56,9 @@ def generate_content(client: OpenAI, messages: list, verbose: bool) -> None:
         print(f"Response tokens: {response.usage.completion_tokens}")
     
     message = response.choices[0].message
+    messages.append(message)
     if not message.tool_calls:
-        print("Response")
-        print(message.content)
-        return
+        return message.content
     
     for tool_call in message.tool_calls:
         if tool_call.type != "function":
@@ -60,6 +68,9 @@ def generate_content(client: OpenAI, messages: list, verbose: bool) -> None:
             raise RuntimeError("Error: Function did not return any content")
         if verbose:
             print(f"-> {result_message['content']}")
+        messages.append(result_message)
+    
+    return None
         
         
 
